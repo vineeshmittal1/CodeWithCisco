@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, validator
-from typing import List, Dict, Optional, Union
+from typing import List, Dict, Optional, Union, Any
 from datetime import datetime
 from enum import Enum
 from uuid import UUID
@@ -83,7 +83,7 @@ class OrchestrateIn(BaseModel):
 
 class DataRequirement(BaseModel):
     data_type: str
-    schema: Dict[str, any]
+    schema: Dict[str, Any]
     required_for: List[str]  # list of actions that need this data
     sensitivity_level: str   # public, private, sensitive
     retention_period: int    # in days
@@ -110,7 +110,7 @@ class OrchestrateOut(BaseModel):
 class ContractOffer(BaseModel):
     workflow_id: str
     parties: List[str]
-    terms: Dict[str, any]
+    terms: Dict[str, Any]
     data_scope: List[str]
     duration_days: int
     compliance_requirements: List[str]
@@ -131,7 +131,7 @@ class ContractStatus(BaseModel):
     parties: List[str]
     signed_parties: List[str]
     status: str
-    terms: Dict[str, any]
+    terms: Dict[str, Any]
     created_at: datetime
     expires_at: datetime
 
@@ -139,5 +139,5 @@ class LedgerEvent(BaseModel):
     timestamp: datetime
     event_type: str
     entity_id: str
-    details: Dict[str, any]
+    details: Dict[str, Any]
     hash: str  # For verification

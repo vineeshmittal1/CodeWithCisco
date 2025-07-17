@@ -1,35 +1,52 @@
-# Use FastAPI instead of Flask
 from fastapi import FastAPI, Request, HTTPException
-from pydantic import BaseModel
-from typing import Optional, List, Dict
 from motor.motor_asyncio import AsyncIOMotorClient
-from os import environ
 from dotenv import load_dotenv
+import os
+from pydantic import BaseModel
+from typing import Optional
 from datetime import datetime
 from utils.analysis import analyze_problem_description
 
-# Load environment variables
+from services.agent_service import AgentService
+from services.job_service import JobService
+from services.contract_service import ContractService
+from services.fallback_service import FallbackService
+
 load_dotenv()
 
-# Create FastAPI app
 app = FastAPI()
 
-# MongoDB connection
-client = AsyncIOMotorClient(environ.get("MONGODB_URL", "mongodb://localhost:27017"))
-db = client[environ.get("DATABASE_NAME", "codeWithCisco")]
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+client = AsyncIOMotorClient(MONGO_URI)
+db = client[os.getenv("MONGO_DB", "support_platform")]
 
-# MongoDB collections
+# MongoDB collections for chatbot demo compatibility
 agents_collection = db.agents
 workflows_collection = db.workflows
 contracts_collection = db.contracts
 sessions_collection = db.sessions
+ledger_collection = db.ledger
 
-# Import routers
-from routes.api import router as api_router
+agent_service = AgentService(db)
+job_service = JobService(db)
+contract_service = ContractService(db)
+fallback_service = FallbackService(db)
 
-# Include routers
-app.include_router(api_router, prefix="/api/v1")
+app.state.db = db
 
+from routes.jobs import router as jobs_router
+from routes.fallback import router as fallback_router
+from routes.withdraw import router as withdraw_router
+from routes.admin_routes import router as admin_router
+from routes.agent_routes import router as agent_routes_router
+
+app.include_router(agent_routes_router, prefix="/agents")
+app.include_router(jobs_router, prefix="/jobs")
+app.include_router(fallback_router, prefix="/fallback")
+app.include_router(withdraw_router)
+app.include_router(admin_router)
+
+# --- Chatbot Demo Endpoint (from app.py) ---
 class ChatRequest(BaseModel):
     session_id: str
     message: Optional[str] = ''
@@ -38,22 +55,14 @@ class ChatRequest(BaseModel):
 async def chat(request: ChatRequest):
     session_id = request.session_id
     message = (request.message or '').strip()
-
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id is required")
-
-    # Initialize or retrieve session
     session = await sessions_collection.find_one({"_id": session_id})
     if not session:
         session = {"_id": session_id, "step": 0}
         await sessions_collection.insert_one(session)
-
-    # Step 0: Initial greeting and problem inquiry
     if session['step'] == 0:
-        await sessions_collection.update_one(
-            {"_id": session_id},
-            {"$set": {"step": 1}}
-        )
+        await sessions_collection.update_one({"_id": session_id}, {"$set": {"step": 1}})
         return {
             "reply": "Welcome to Smart Fridge Support! Please describe your problem in detail including:\n" +
                     "1. What issues are you experiencing?\n" +
@@ -62,34 +71,13 @@ async def chat(request: ChatRequest):
                     "4. Any unusual sounds or behavior?",
             "example": "Example: My GF-123 fridge isn't cooling properly since yesterday. The compressor makes a loud noise."
         }
-
-    # Step 1: Analyze problem and show diagnosis
     if session['step'] == 1:
-        # Store the initial problem description
-        await sessions_collection.update_one(
-            {"_id": session_id},
-            {
-                "$set": {
-                    "step": 2,
-                    "problem": message,
-                    "initial_description": message
-                }
-            }
-        )
-        
-        # Extract key information (you can enhance this with AI analysis)
+        await sessions_collection.update_one({"_id": session_id}, {"$set": {"step": 2, "problem": message, "initial_description": message}})
         problem_analysis = analyze_problem_description(message)
-        
-        # Find available agents for the required components
         available_agents = []
         for component in problem_analysis['components']:
-            agents = await agents_collection.find({
-                "capabilities.parts_handled": component,
-                "status": "active"
-            }).to_list(None)
+            agents = await agents_collection.find({"capabilities.parts_handled": component, "status": "active"}).to_list(None)
             available_agents.extend(agents)
-
-        # Group agents by service type
         service_options = {}
         for agent in available_agents:
             if agent['agent_type'] not in service_options:
@@ -102,26 +90,17 @@ async def chat(request: ChatRequest):
                 "estimated_cost": agent.get('cost_estimate', {}).get(component, 'Variable'),
                 "estimated_time": agent.get('average_time', 'To be determined')
             })
-
-        await sessions_collection.update_one(
-            {"_id": session_id},
-            {"$set": {
-                "available_agents": service_options,
-                "problem_analysis": problem_analysis
-            }}
-        )
-
+        await sessions_collection.update_one({"_id": session_id}, {"$set": {"available_agents": service_options, "problem_analysis": problem_analysis}})
         service_summaries = []
         for service_type, agents in service_options.items():
             service_summaries.append(
                 f"\n{service_type.title()} Options:\n" + "\n".join([
-                    f"  • {agent['name']} ({agent['country']})"
-                    f" - Rating: {agent['rating']}"
+                    f"  • {agent['name']} ({agent['country']})" +
+                    f" - Rating: {agent['rating']}" +
                     f" - Est. Cost: ${agent['estimated_cost']}"
                     for agent in agents
                 ])
             )
-
         return {
             "reply": (
                 f"Based on your description, we understand:\n\n"
@@ -139,15 +118,10 @@ async def chat(request: ChatRequest):
             "service_options": service_options,
             "options": ["choose services", "modify description", "auto select"]
         }
-
-    # Step 2: handle service selection or modification
     if session['step'] == 2:
         low = message.lower()
         if low == "choose services":
-            await sessions_collection.update_one(
-                {"_id": session_id},
-                {"$set": {"step": 3}}
-            )
+            await sessions_collection.update_one({"_id": session_id}, {"$set": {"step": 3}})
             return {
                 "reply": "Please select providers for each service type by replying with their numbers:\n" +
                         "Example: 'Manufacturer: 1, Repair: 2'\n\n" +
@@ -161,44 +135,20 @@ async def chat(request: ChatRequest):
                 "options": "free_text"
             }
         elif low == "auto select":
-            # Create ticket with auto-selected optimal providers
-            counter = await db.counters.find_one_and_update(
-                {"_id": "ticket_id"},
-                {"$inc": {"seq": 1}},
-                upsert=True,
-                return_document=True
-            )
+            counter = await db.counters.find_one_and_update({"_id": "ticket_id"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True)
             ticket_id = str(counter["seq"])
-            
-            # Create workflow/ticket
-            await workflows_collection.insert_one({
-                "_id": ticket_id,
-                "problem": session["problem"],
-                "status": "open",
-                "created_at": datetime.utcnow()
-            })
-            
-            await sessions_collection.update_one(
-                {"_id": session_id},
-                {"$set": {"step": 3}}
-            )
+            await workflows_collection.insert_one({"_id": ticket_id, "problem": session["problem"], "status": "open", "created_at": datetime.utcnow()})
+            await sessions_collection.update_one({"_id": session_id}, {"$set": {"step": 3}})
             return {"reply": f"Your ticket #{ticket_id} has been created.", "ticket_id": ticket_id}
-            
         if low in ['modify problem', 'no']:
-            await sessions_collection.update_one(
-                {"_id": session_id},
-                {"$set": {"step": 1}}
-            )
+            await sessions_collection.update_one({"_id": session_id}, {"$set": {"step": 1}})
             return {"reply": "Sure, please describe your problem again."}
         return {
             "reply": "Please reply \"raise ticket\" or \"modify problem\".",
             "options": ["raise ticket", "modify problem"]
         }
-
-    # After ticket created or any additional messages
     return {"reply": "Thank you! If you have another issue, send any message to start over."}
 
-if __name__ == "__main__":
-    import uvicorn
+# --- End Chatbot Demo Endpoint ---
 
-    uvicorn.run("app:app", host="0.0.0.0", port=5000, reload=True)
+# ...existing modular API endpoints and routers remain unchanged...

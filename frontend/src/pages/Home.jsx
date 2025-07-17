@@ -1,7 +1,8 @@
 import React from "react";
+import Chat from "./Chat";
 
 const Home = () => {
-  return <div className="text-center font-bold text-5xl">Hello World</div>;
+  return <Chat />;
 };
 
 export default Home;
