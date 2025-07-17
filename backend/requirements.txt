@@ -3,11 +3,8 @@ uvicorn[standard]
 pydantic
 motor
 python-dotenv
-<<<<<<< Updated upstream
 google-generativeai
-=======
 tensorflow
 scikit-learn
 numpy
 joblib
->>>>>>> Stashed changes

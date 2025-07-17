@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime
 from uuid import uuid4
-from database import db, workflows_collection, sessions_collection
+from database import db, workflows_collection
 from base_models import (
     ChatTicketRequest, ChatTicketResponse, TicketCreateRequest, 
     TicketCreateResponse, ChatSession, ChatMessage
@@ -21,9 +21,9 @@ async def chat_ticket(request: ChatTicketRequest):
     """
     # Get or create session
     session_id = request.session_id or str(uuid4())
-    
+
     # Retrieve existing session or create new one
-    session = await sessions_collection.find_one({"_id": session_id})
+    session = await db.sessions.find_one({"_id": session_id})
     if not session:
         session = {
             "_id": session_id,
@@ -34,8 +34,8 @@ async def chat_ticket(request: ChatTicketRequest):
             "ticket_data": {},
             "messages": []
         }
-        await sessions_collection.insert_one(session)
-    
+        await db.sessions.insert_one(session)
+
     # Add user message to session
     user_message = {
         "id": str(uuid4()),
@@ -44,13 +44,13 @@ async def chat_ticket(request: ChatTicketRequest):
         "timestamp": datetime.now(),
         "session_id": session_id
     }
-    
+
     # Generate response using Gemini
     context = session.get("ticket_data", {})
     gemini_response = await gemini_service.generate_ticket_from_chat(
         request.message, context
     )
-    
+
     # Update session with new ticket data
     updated_ticket_data = {}
     for key in ["product_type", "customer_country", "problem"]:
@@ -58,7 +58,7 @@ async def chat_ticket(request: ChatTicketRequest):
             updated_ticket_data[key] = gemini_response[key]
         elif key in context:
             updated_ticket_data[key] = context[key]
-    
+
     # Create bot message
     bot_message = {
         "id": str(uuid4()),
@@ -67,9 +67,9 @@ async def chat_ticket(request: ChatTicketRequest):
         "timestamp": datetime.now(),
         "session_id": session_id
     }
-    
+
     # Update session in database
-    await sessions_collection.update_one(
+    await db.sessions.update_one(
         {"_id": session_id},
         {
             "$set": {
@@ -83,13 +83,13 @@ async def chat_ticket(request: ChatTicketRequest):
             }
         }
     )
-    
+
     # Check if ticket is complete
     is_complete = (
         gemini_response.get("confidence_score", 0) >= 0.9 and
         all(updated_ticket_data.get(field) for field in ["product_type", "customer_country", "problem"])
     )
-    
+
     return ChatTicketResponse(
         response_message=gemini_response.get("response_message", ""),
         session_id=session_id,
@@ -104,7 +104,7 @@ async def create_ticket(request: TicketCreateRequest):
     Create a ticket from the chat session
     """
     # Get session
-    session = await sessions_collection.find_one({"_id": request.session_id})
+    session = await db.sessions.find_one({"_id": request.session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -129,7 +129,7 @@ async def create_ticket(request: TicketCreateRequest):
     await workflows_collection.insert_one(ticket_dict)
     
     # Update session status
-    await sessions_collection.update_one(
+    await db.sessions.update_one(
         {"_id": request.session_id},
         {
             "$set": {
@@ -150,10 +150,10 @@ async def get_session(session_id: str):
     """
     Get chat session details
     """
-    session = await sessions_collection.find_one({"_id": session_id})
+    session = await db.sessions.find_one({"_id": session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     return session
 
 @router.post("/session/{session_id}/feedback")
@@ -161,16 +161,16 @@ async def provide_feedback(session_id: str, feedback: str):
     """
     Provide feedback on the generated ticket
     """
-    session = await sessions_collection.find_one({"_id": session_id})
+    session = await db.sessions.find_one({"_id": session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     # Get improved ticket data using Gemini
     improved_data = await gemini_service.suggest_improvements(
         session.get("ticket_data", {}), 
         feedback
     )
-    
+
     # Update session with improved data
     bot_message = {
         "id": str(uuid4()),
@@ -179,8 +179,8 @@ async def provide_feedback(session_id: str, feedback: str):
         "timestamp": datetime.now(),
         "session_id": session_id
     }
-    
-    await sessions_collection.update_one(
+
+    await db.sessions.update_one(
         {"_id": session_id},
         {
             "$set": {
@@ -195,7 +195,7 @@ async def provide_feedback(session_id: str, feedback: str):
             }
         }
     )
-    
+
     return {
         "message": "Feedback processed successfully",
         "updated_ticket_data": improved_data

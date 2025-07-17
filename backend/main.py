@@ -20,7 +20,6 @@ MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
 client = AsyncIOMotorClient(MONGO_URI)
 db = client[os.getenv("MONGO_DB", "support_platform")]
 
-# MongoDB collections for chatbot demo compatibility
 agents_collection = db.agents
 workflows_collection = db.workflows
 contracts_collection = db.contracts
@@ -40,13 +39,8 @@ from routes.withdraw import router as withdraw_router
 from routes.admin_routes import router as admin_router
 from routes.agent_routes import router as agent_routes_router
 from routes.user_routes import router as user_routes_router
-<<<<<<< Updated upstream
 from routes.contracts_routes import router as contracts_router
 from routes.chat_ticket import router as chat_ticket_router
-=======
-from routes.api import router as api_router
-from routes.chatbot import router as chatbot_router
->>>>>>> Stashed changes
 
 app.include_router(agent_routes_router, prefix="/agents")
 app.include_router(jobs_router, prefix="/jobs")
@@ -54,15 +48,9 @@ app.include_router(fallback_router, prefix="/fallback")
 app.include_router(withdraw_router)
 app.include_router(admin_router)
 app.include_router(user_routes_router, prefix="/users")
-<<<<<<< Updated upstream
 app.include_router(contracts_router, prefix="/contracts")
 app.include_router(chat_ticket_router, prefix="/chat-ticket")
-=======
-app.include_router(api_router, prefix="/api")
-app.include_router(chatbot_router, prefix="/chatbot")
->>>>>>> Stashed changes
 
-# --- Chatbot Demo Endpoint (from app.py) ---
 class ChatRequest(BaseModel):
     session_id: str
     message: Optional[str] = ''
@@ -165,6 +153,3 @@ async def chat(request: ChatRequest):
         }
     return {"reply": "Thank you! If you have another issue, send any message to start over."}
 
-# --- End Chatbot Demo Endpoint ---
-
-# ...existing modular API endpoints and routers remain unchanged...
