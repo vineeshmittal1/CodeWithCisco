@@ -13,7 +13,7 @@ class GeminiService:
             raise ValueError("GEMINI_API_KEY environment variable is required")
         
         genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel('gemini-pro')
+        self.model = genai.GenerativeModel('gemini-2.0-flash')
     
     async def generate_ticket_from_chat(self, user_input: str, context: Dict[str, Any]) -> Dict[str, Any]:
         """
