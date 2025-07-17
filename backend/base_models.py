@@ -66,6 +66,12 @@ class AgentOut(AgentIn):
 class Ticket(BaseModel):
     id: str
     problem: str
+    class ProductType(str, Enum):
+        FRIDGE = "Fridge"
+        MICROWAVE = "Microwave"
+        WASHING_MACHINE = "Washing-Machine"
+        OVEN = "Oven"
+    product_type: ProductType
     status: TicketStatus
     customer_country: str
     created_at: datetime
@@ -141,3 +147,40 @@ class LedgerEvent(BaseModel):
     entity_id: str
     details: Dict[str, Any]
     hash: str  # For verification
+
+# Chat Ticket Models
+class ChatMessage(BaseModel):
+    id: str
+    message: str
+    is_user: bool
+    timestamp: datetime
+    session_id: str
+
+class ChatSession(BaseModel):
+    id: str
+    user_id: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    status: str = "active"  # active, completed, abandoned
+    ticket_data: Dict[str, Any] = {}
+    messages: List[ChatMessage] = []
+
+class ChatTicketRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+
+class ChatTicketResponse(BaseModel):
+    response_message: str
+    session_id: str
+    ticket_data: Dict[str, Any]
+    is_complete: bool = False
+    suggestions: List[str] = []
+
+class TicketCreateRequest(BaseModel):
+    session_id: str
+    confirm_creation: bool = True
+
+class TicketCreateResponse(BaseModel):
+    ticket_id: str
+    ticket: Ticket
+    message: str

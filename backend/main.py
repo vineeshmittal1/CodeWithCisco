@@ -40,6 +40,8 @@ from routes.withdraw import router as withdraw_router
 from routes.admin_routes import router as admin_router
 from routes.agent_routes import router as agent_routes_router
 from routes.user_routes import router as user_routes_router
+from routes.contracts_routes import router as contracts_router
+from routes.chat_ticket import router as chat_ticket_router
 
 app.include_router(agent_routes_router, prefix="/agents")
 app.include_router(jobs_router, prefix="/jobs")
@@ -47,6 +49,8 @@ app.include_router(fallback_router, prefix="/fallback")
 app.include_router(withdraw_router)
 app.include_router(admin_router)
 app.include_router(user_routes_router, prefix="/users")
+app.include_router(contracts_router, prefix="/contracts")
+app.include_router(chat_ticket_router, prefix="/chat-ticket")
 
 # --- Chatbot Demo Endpoint (from app.py) ---
 class ChatRequest(BaseModel):
