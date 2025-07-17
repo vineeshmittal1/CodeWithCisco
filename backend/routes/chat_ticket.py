@@ -123,6 +123,11 @@ async def create_ticket(request: TicketCreateRequest):
     # Create ticket using Gemini service
     ticket = await gemini_service.create_ticket(ticket_data)
     
+    for field in ["fault_type", "urgency_level", "max_budget", "max_response_time"]:
+        if field in ticket_data:
+            ticket_dict[field] = ticket_data[field]
+        elif field in session:
+            ticket_dict[field] = session[field]
     # Save ticket to database
     ticket_dict = ticket.dict()
     ticket_dict["_id"] = ticket.id

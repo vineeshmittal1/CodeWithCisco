@@ -4,8 +4,13 @@ from datetime import datetime, timedelta
 from database import db, agents_collection, workflows_collection, contracts_collection, ledger_collection
 from models import *
 from services.agent_ranking import AgentRankingService
+from . import agent_consortium
 
 router = APIRouter()
+# ...existing code...
+
+# Register agent consortium router
+router.include_router(agent_consortium.router, prefix="/agent-consortium")
 
 # Ticket Management
 @router.get("/tickets", response_model=TicketListResponse)
