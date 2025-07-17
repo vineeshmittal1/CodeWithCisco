@@ -43,8 +43,64 @@ async def login_agent(login: AgentLogin, db: Any = Depends(get_db)):
     return {"access_token": token, "verified": agent["status"] == "verified"}
 
 @router.get("/available", response_model=List[AgentOut])
-async def get_available_agents(region: Optional[str] = None, type: Optional[str] = None, sub_region: Optional[str] = None, db: Any = Depends(get_db)):
-    filters = {"region": region, "type": type, "sub_region": sub_region}
+async def get_available_agents(
+    region: Optional[str] = None, 
+    type: Optional[str] = None, 
+    sub_region: Optional[str] = None, 
+    product_type: Optional[str] = None,
+    db: Any = Depends(get_db)
+):
+    filters = {
+        "region": region, 
+        "type": type, 
+        "sub_region": sub_region,
+        "product_type": product_type
+    }
     service = AgentService(db)
     agents = await service.find_verified_agents(filters)
     return agents
+
+@router.get("/recommend")
+async def recommend_agents(
+    product_type: Optional[str] = None,
+    country: Optional[str] = None,
+    urgency: Optional[str] = "medium",
+    db: Any = Depends(get_db)
+):
+    """
+    Recommend best agents based on product type and location
+    """
+    from services.agent_ranking import NeuralAgentRankingService
+    
+    # Load agents from CSV for now (later integrate with DB)
+    ranking_service = NeuralAgentRankingService()
+    
+    try:
+        # Get consortium recommendations
+        consortiums = await ranking_service.rank_agent_consortiums_from_csv(
+            customer_country=country or "US",
+            urgency_level=urgency,
+            product_type=product_type or "fridge"
+        )
+        
+        return {
+            "recommended_consortiums": consortiums[:5],  # Top 5 consortiums
+            "product_type": product_type,
+            "country": country,
+            "urgency": urgency,
+            "message": f"Found {len(consortiums)} agent consortiums for {product_type} repair"
+        }
+    except Exception as e:
+        # Fallback to basic filtering
+        filters = {"product_type": product_type, "country": country}
+        service = AgentService(db)
+        agents = await service.find_verified_agents(filters)
+        
+        return {
+            "recommended_agents": agents[:10],  # Top 10 individual agents
+            "product_type": product_type,
+            "country": country,
+            "urgency": urgency,
+            "message": f"Found {len(agents)} agents for {product_type} repair",
+            "fallback": True
+        }

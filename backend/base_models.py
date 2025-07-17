@@ -24,6 +24,12 @@ class ServiceCategory(str, Enum):
     LOGISTICS = "logistics"
     WARRANTY = "warranty"
 
+class ProductType(str, Enum):
+    FRIDGE = "fridge"
+    OVEN = "oven"
+    MICROWAVE = "microwave"
+    WASHING_MACHINE = "washing_machine"
+
 class TicketStatus(str, Enum):
     OPEN = "open"
     ASSIGNED = "assigned"
@@ -74,6 +80,7 @@ class Ticket(BaseModel):
     product_type: ProductType
     status: TicketStatus
     customer_country: str
+    product_type: ProductType  # Added product type
     created_at: datetime
     assigned_agents: List[str] = []
     workflow_steps: List[Dict] = []
@@ -85,6 +92,7 @@ class OrchestrateIn(BaseModel):
     ticket_id: str
     fault_type: str
     customer_country: str
+    product_type: ProductType  # Added product type
     optimization_preference: str = "cost"  # or "time"
 
 class DataRequirement(BaseModel):
@@ -148,6 +156,7 @@ class LedgerEvent(BaseModel):
     details: Dict[str, Any]
     hash: str  # For verification
 
+<<<<<<< Updated upstream:backend/base_models.py
 # Chat Ticket Models
 class ChatMessage(BaseModel):
     id: str
@@ -184,3 +193,36 @@ class TicketCreateResponse(BaseModel):
     ticket_id: str
     ticket: Ticket
     message: str
+=======
+# Agent Recommendation and Selection Models
+class AgentRecommendationRequest(BaseModel):
+    fault_type: ServiceCategory
+    customer_country: str
+    product_type: ProductType  # Added product type
+    max_budget: Optional[float] = None
+    max_response_time: Optional[int] = 72  # hours
+    urgency_level: Optional[str] = "medium"  # low, medium, high
+
+class AgentSelectionRequest(BaseModel):
+    ticket_id: str
+    selected_agent_ids: List[str]
+
+class RankedAgent(BaseModel):
+    id: str
+    name: str
+    agent_type: AgentType
+    country: str
+    ranking_score: float
+    ranking_details: Dict[str, str]
+    estimated_cost: Optional[float] = None
+    estimated_time: Optional[int] = None
+    trust_score: float
+    success_rate: float
+    current_load: int
+    capabilities: List[AgentCapability]
+
+class AgentRecommendationResponse(BaseModel):
+    agents: List[RankedAgent]
+    total_found: int
+    message: Optional[str] = None
+>>>>>>> Stashed changes:backend/models.py

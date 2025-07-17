@@ -30,3 +30,39 @@ class AgentService:
 
     async def find_by_email(self, email):
         return await self.model.collection.find_one({"email": email})
+
+    async def verify_agent(self, agent_id, status):
+        """Update agent verification status"""
+        return await self.model.collection.update_one(
+            {"_id": agent_id},
+            {"$set": {"status": status}}
+        )
+
+    async def upload_documents(self, agent_id, documents):
+        """Upload agent verification documents"""
+        return await self.model.collection.update_one(
+            {"_id": agent_id},
+            {"$set": {"documents": documents, "status": "pending"}}
+        )
+
+    async def find_verified_agents(self, filters):
+        """Find verified agents with optional filtering"""
+        query = {"status": "verified"}
+        
+        # Add filters if provided
+        if filters.get("region"):
+            query["region"] = filters["region"]
+        if filters.get("type"):
+            query["agent_type"] = filters["type"]
+        if filters.get("sub_region"):
+            query["sub_region"] = filters["sub_region"]
+        if filters.get("product_type"):
+            query["product_type"] = filters["product_type"]
+        if filters.get("country"):
+            query["country"] = filters["country"]
+        
+        # Remove None values
+        query = {k: v for k, v in query.items() if v is not None}
+        
+        agents = await self.model.collection.find(query).to_list(length=None)
+        return agents
