@@ -12,32 +12,6 @@ async def list_tickets():
     tickets = await workflows_collection.find().to_list(length=100)
     return {"tickets": tickets}
 
-# Agent Registry
-@router.post("/agents", response_model=AgentOut)
-async def register_agent(agent: AgentIn):
-    agent_dict = agent.dict()
-    agent_dict["created_at"] = datetime.utcnow()
-    agent_dict["id"] = str(await db.counters.find_one_and_update(
-        {"_id": "agent_id"},
-        {"$inc": {"seq": 1}},
-        upsert=True,
-        return_document=True
-    )["seq"])
-    
-    await agents_collection.insert_one(agent_dict)
-    return agent_dict
-
-@router.get("/agents", response_model=List[AgentOut])
-async def query_agents(service: Optional[str] = None, country: Optional[str] = None):
-    query = {}
-    if service:
-        query["services"] = service
-    if country:
-        query["country"] = country
-    
-    agents = await agents_collection.find(query).to_list(length=100)
-    return agents
-
 # Orchestration
 @router.post("/orchestrate", response_model=OrchestrateOut)
 async def orchestrate_workflow(request: OrchestrateIn):
@@ -88,62 +62,6 @@ async def orchestrate_workflow(request: OrchestrateIn):
         total_time=total_time,
         required_contracts=[f"contract_{agent['id']}" for agent in agents]
     )
-
-# Contract Management
-@router.post("/contracts/offer", response_model=ContractOfferResponse)
-async def create_contract_offer(offer: ContractOffer):
-    contract_id = str(await db.counters.find_one_and_update(
-        {"_id": "contract_id"},
-        {"$inc": {"seq": 1}},
-        upsert=True,
-        return_document=True
-    )["seq"])
-    
-    contract = {
-        "_id": contract_id,
-        **offer.dict(),
-        "status": "pending",
-        "signed_parties": [],
-        "created_at": datetime.utcnow(),
-        "expires_at": datetime.utcnow() + timedelta(days=offer.duration_days)
-    }
-    
-    await contracts_collection.insert_one(contract)
-    
-    return ContractOfferResponse(
-        contract_id=contract_id,
-        status="pending",
-        signature_requirements=offer.parties
-    )
-
-@router.post("/contracts/accept", response_model=ContractStatus)
-async def accept_contract(acceptance: ContractAccept):
-    # Add signature to contract
-    result = await contracts_collection.find_one_and_update(
-        {"_id": acceptance.contract_id},
-        {"$addToSet": {"signed_parties": acceptance.party_id}},
-        return_document=True
-    )
-    
-    if not result:
-        raise HTTPException(status_code=404, detail="Contract not found")
-    
-    # Check if all parties have signed
-    if set(result["signed_parties"]) == set(result["parties"]):
-        await contracts_collection.update_one(
-            {"_id": acceptance.contract_id},
-            {"$set": {"status": "active"}}
-        )
-        result["status"] = "active"
-    
-    return result
-
-@router.get("/contracts/status/{contract_id}", response_model=ContractStatus)
-async def get_contract_status(contract_id: str):
-    contract = await contracts_collection.find_one({"_id": contract_id})
-    if not contract:
-        raise HTTPException(status_code=404, detail="Contract not found")
-    return contract
 
 # Provenance Ledger
 @router.get("/ledger", response_model=List[LedgerEvent])

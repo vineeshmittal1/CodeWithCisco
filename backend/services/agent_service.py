@@ -6,7 +6,16 @@ class AgentService:
         self.model = AgentModel(db.agents)
 
     async def register_agent(self, agent_data):
-        agent_data["auth_token_hash"] = await get_password_hash(agent_data["auth_token_hash"])
+        password = agent_data.pop("password", None)
+        if not password:
+            raise ValueError("Password is required for agent registration.")
+        # Check for unique email
+        if await self.model.collection.find_one({"email": agent_data["email"]}):
+            raise ValueError("Email already exists.")
+        # Check for unique phone
+        if await self.model.collection.find_one({"phone": agent_data["phone"]}):
+            raise ValueError("Phone already exists.")
+        agent_data["password"] = await get_password_hash(password)
         return await self.model.create_agent(agent_data)
 
     async def login_agent(self, name, auth_token):
@@ -18,3 +27,6 @@ class AgentService:
 
     async def get_available_agents(self, role):
         return await self.model.find_by_role(role)
+
+    async def find_by_email(self, email):
+        return await self.model.collection.find_one({"email": email})

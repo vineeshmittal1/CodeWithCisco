@@ -43,7 +43,5 @@ class AgentOut(BaseModel):
     auth_token_hash: Optional[str] = None
 
 class AgentLogin(BaseModel):
-    email: EmailStr
+    email: str
     password: str
-    name: Optional[str]
-    auth_token: Optional[str]
